@@ -22,7 +22,15 @@ with st.sidebar:
     mod=st.selectbox('Modality',['TEM','SEM'])
     scale=st.number_input('Calibration · nm per pixel',value=5.0 if mode=='Synthetic demo' else None,min_value=0.000001,format='%.6f')
     st.caption('Use the native XY calibration. Square pixels only.')
-    st.write('Model bundle',directory.name if directory else 'Pending')
+    from model_manager import ensure, NAMES
+    st.write('Model bundle', NAMES[mod] + ' (on demand)')
+    if mode == 'Predict':
+        try:
+            with st.spinner('Checking model weights…'):
+                directory = ensure(mod)
+        except Exception as exc:
+            st.error(f'{mod} weights unavailable ({type(exc).__name__}). Try Synthetic demo or Use a mask.')
+            st.stop()
     st.warning('Use only authorized, de-identified files. Analysis runs on the Streamlit host.')
 def demo():
     y,x=np.indices((768,1024))

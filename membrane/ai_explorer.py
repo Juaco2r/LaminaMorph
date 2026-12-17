@@ -75,7 +75,7 @@ def launch(a):
             api_key=st.secrets.get('ANTHROPIC_API_KEY')
         except FileNotFoundError:
             return
-    if len(secret)<16 or not api_key:
+    if len(secret)<9 or not api_key:
         st.info('AI is currently unavailable. Morphometry remains available.')
         return
     import anthropic
