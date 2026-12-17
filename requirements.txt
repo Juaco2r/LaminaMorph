@@ -8,3 +8,5 @@ torch>=2.6
 h5py
 streamlit>=1.45
 plotly
+
+anthropic==2.22.0

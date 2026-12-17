@@ -79,3 +79,18 @@ with st.spinner('Processing this field…'):
         with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
             for p in out.iterdir():z.write(p,p.name)
         st.download_button('Download report and masks',buf.getvalue(),'LaminaMorph.zip','application/zip',on_click='ignore')
+
+
+# Optional AI-assisted research module
+if "rows" in globals() and rows:
+    from membrane.ai_explorer import launch
+
+    launch({
+        "rows": rows,
+        "bad": bad,
+        "img": img,
+        "m": m,
+        "scale": scale,
+        "mod": mod,
+        "method": method
+    })
