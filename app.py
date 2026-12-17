@@ -9,8 +9,19 @@ st.markdown('<small style="color:#00867e;letter-spacing:2px">MIC HACKATHON &nbsp
 st.title('LaminaMorph')
 st.caption('Basement membrane segmentation and 2D morphometry · Research prototype')
 from membrane.explore import show
-view=st.sidebar.radio("Workspace",["Morphometry","2D viewer","Multi-scale registration","Serial sections · 3D"])
-if view!="Morphometry":
+view=st.sidebar.radio("Workspace",["Morphometry","2D viewer","Multi-scale registration","Serial sections · 3D","AI Research Studio","Annotate"])
+if view=="Annotate":
+    from membrane.annotation import show_editor
+    try: show_editor()
+    except (ValueError,OSError,KeyError,TypeError) as e: st.error(str(e))
+    st.stop()
+research=view=="AI Research Studio"
+regional=[]
+if research:
+    from membrane.chat_studio import chat
+    chat()
+    st.stop()
+if view!="Morphometry" and not research:
     try:show(view)
     except (ValueError,OSError,KeyError) as e:st.error(str(e))
     st.stop()
@@ -18,7 +29,8 @@ active=Path('models/active')
 directory=Path('models')/active.read_text().strip() if active.exists() else None
 with st.sidebar:
     st.header('Analysis')
-    mode=st.radio('Source',['Synthetic demo','Use a mask','Predict'])
+    mode=st.radio('Source',['Synthetic demo','Predict','Extract from annotated'])
+    check=False
     mod=st.selectbox('Modality',['TEM','SEM'])
     scale=st.number_input('Calibration · nm per pixel',value=5.0 if mode=='Synthetic demo' else None,min_value=0.000001,format='%.6f')
     st.caption('Use the native XY calibration. Square pixels only.')
@@ -29,7 +41,7 @@ with st.sidebar:
             with st.spinner('Checking model weights…'):
                 directory = ensure(mod)
         except Exception as exc:
-            st.error(f'{mod} weights unavailable ({type(exc).__name__}). Try Synthetic demo or Use a mask.')
+            st.error(f'{mod} weights unavailable ({type(exc).__name__}). Try Synthetic demo or Extract from annotated.')
             st.stop()
     st.warning('Use only authorized, de-identified files. Analysis runs on the Streamlit host.')
 def demo():
@@ -47,9 +59,27 @@ if mode=='Synthetic demo':
     img,m=demo()
 else:
     st.write('Upload the clean original. For NeXus the image comes from event1. Never use a TIFF with a painted annotation.')
-    img=uploaded('Original image')
-    if mode=='Use a mask':
-        m=uploaded('Separate binary mask or annotated NeXus (event2)',True)
+    if mode=='Predict':
+        st.subheader('Predict')
+        check=st.checkbox('Validate prediction')
+    original=st.file_uploader('Original image',type=['nxs','tif','tiff','png'])
+    if original is None:st.stop()
+    ext=Path(original.name).suffix.lower()
+    try:img=decode(original.getvalue(),ext)
+    except Exception as e:st.error(str(e));st.stop()
+    def reference():
+        if ext=='.nxs' and st.checkbox('Use event2 from this same NeXus file as reference mask'):
+            try:return decode(original.getvalue(),ext,True)
+            except Exception:
+                st.error('No compatible binary event2. Uncheck to upload a separate mask.')
+                st.stop()
+        return uploaded('Reference mask · NeXus event2 or binary TIFF / PNG',True)
+    if check:
+        ref=reference()
+        if ref.shape!=img.shape:st.error('Reference dimensions differ');st.stop()
+        st.caption('Confirm the reference belongs to this field and is aligned.')
+    if mode=='Extract from annotated':
+        m=reference()
         if m.shape!=img.shape:st.error('Dimensions differ');st.stop()
     elif not directory or (mod=='SEM' and not (directory/'S3_decoder.pt').exists()):
         st.warning('Install the matching bundle before prediction. Mask analysis is available.');st.stop()
@@ -72,6 +102,9 @@ with st.spinner('Processing this field…'):
         save(out,mod,img)
         process(out,rows,links,mod,method,scale,img,m,'QC failed' if bad else ('Experimental' if mode=='Predict' else mode))
         finish(out,rows,links)
+        from membrane.studio import validate,studio
+        if check:validate(img,m,ref,scale,out,bad)
+
         key=mod+'_'+method
         if bad:st.error('QC failed · visual review only. Measurements withheld.')
         st.caption(f'{method} · {m.sum():,} positive pixels · {100*m.mean():.5f}% foreground')

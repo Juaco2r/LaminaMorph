@@ -57,6 +57,8 @@ def extract_features(mask,nm_px,valid=None,details=False):
                 largest_skeleton_fraction=np.bincount(labels).max()/len(labels) if len(labels) else np.nan,
                 candidate_gaps=len(gaps),edt_samples=len(widths),edt_mean_nm=val(np.mean),
                 edt_median_nm=val(np.median),edt_sd_nm=val(np.std),
+                edt_min_nm=val(np.min),edt_max_nm=val(np.max),
+                p5_nm=val(lambda z:np.percentile(z,5)),p95_nm=val(lambda z:np.percentile(z,95)),
                 p10_nm=val(lambda z:np.percentile(z,10)),p90_nm=val(lambda z:np.percentile(z,90)),
                 width_cv=val(lambda z:z.std()/z.mean()))
     if details:return metrics,np.column_stack([x[use],y[use],ids,widths]),gaps

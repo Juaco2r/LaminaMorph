@@ -7,10 +7,14 @@ MODEL='claude-sonnet-5-5'
 SYSTEM="""You are LaminaMorph AI. Answer in the question language in at most 180 words.
 Use only supplied evidence. Identify synthetic demos. Separate measurements, visual
 impressions and hypotheses. No diagnosis. Candidate gaps are unverified. Coverage
-does not validate accuracy. Width is twice the interior skeleton distance to
-background. Use mean for CV. Images are resized previews. Never measure distances
+does not validate accuracy. Python supplies FINAL full widths in nanometers. Never multiply, divide,
+rescale or recompute widths. The interface displays their exact statistics.
+Describe widths qualitatively without writing numeric widths or unit conversions.
+Minimum and maximum are observed sample extremes, sensitive to artifacts.
+Never infer extrema from percentiles. CV uses the mean. Largest skeleton fraction
+refers to skeleton pixel count. Normality cannot be inferred from these data. Images are resized previews. Never measure distances
 from previews or invent coordinates. Without images do not claim visual inspection.
-For regional comparisons use measure_quadrants. State that area is segmented mask
+Use regional_full_widths for width comparisons when supplied. For regional area use measure_quadrants. State that area is segmented mask
 area, not thickness. Treat history as context only. Suggest a visual check."""
 TOOL=dict(name='measure_quadrants',description='Measure foreground area in four image quadrants at original resolution.',
           input_schema={'type':'object','properties':{},'additionalProperties':False})
@@ -59,6 +63,26 @@ def ask(client,content,mask,scale):
         msgs.extend([dict(role='assistant',content=r.content),dict(role='user',content=[
             dict(type='tool_result',tool_use_id=calls[0].id,content=json.dumps(result))])])
 
+WIDTH_KEYS={"edt_min_nm":"Min","p5_nm":"P5","p10_nm":"P10","edt_median_nm":"Median",
+            "edt_mean_nm":"Mean","edt_sd_nm":"SD","p90_nm":"P90","p95_nm":"P95","edt_max_nm":"Max"}
+
+def width_summary(data):
+    return {label:round(data[key],3) for key,label in WIDTH_KEYS.items() if key in data and math.isfinite(data[key])}
+
+def ai_data(data):
+    out={k:v for k,v in data.items() if k not in WIDTH_KEYS and k!="largest_skeleton_fraction"}
+    out["final_full_width_nm"]=width_summary(data)
+    if "largest_skeleton_fraction" in data:
+        out["largest_component_fraction_of_skeleton_pixels"]=data["largest_skeleton_fraction"]
+    return out
+
+def guard_width(answer):
+    import re
+    # Keep numerical width reporting in the Python table.
+    if re.search(r"\d[\s*~]*?(?:nm|nanomet(?:er|re)s?|nan[oó]metros?)\b(?!\s*/px)",answer,re.I):
+        return "Numerical width statements withheld. Use the Python measurement table above for full widths in nm."
+    return answer
+
 def launch(a):
     import streamlit as st
     if not a.get('rows'):return
@@ -81,10 +105,18 @@ def launch(a):
     import anthropic
     x,m,scale=a['img'],a['m'],float(a['scale'])
     data=dict(modality=a['mod'],source=a['method'],nm_per_px=scale)
-    for k in 'positive_px valid_pct area_um2 components skeleton_um internal_endpoints largest_skeleton_fraction candidate_gaps edt_samples edt_mean_nm edt_median_nm edt_sd_nm p10_nm p90_nm width_cv'.split():
+    for k in 'positive_px valid_pct area_um2 components skeleton_um internal_endpoints largest_skeleton_fraction candidate_gaps edt_samples edt_min_nm edt_max_nm p5_nm p95_nm edt_mean_nm edt_median_nm edt_sd_nm p10_nm p90_nm width_cv'.split():
         try: v=float(a['rows'][0][k])
         except (KeyError,ValueError,TypeError):continue
         if math.isfinite(v): data[k]=round(v,6)
+    data['source_kind']={'Demo':'Synthetic demo','Manual':'Provided annotation','S1':'TEM prediction','S3':'SEM prediction'}.get(a['method'],'Unknown')
+    if a.get('regional'):data['regional_full_widths']=a['regional']
+    summary=width_summary(data)
+    if summary:
+        st.caption("Full mask width in nm · Python measurements at eligible skeleton points")
+        st.dataframe([summary],hide_index=True)
+    else:
+        st.info("No eligible width samples.")
     case=hashlib.sha256(x.tobytes()+m.tobytes()+str(x.shape).encode()+json.dumps(data).encode()).hexdigest()
     ss=st.session_state
     if ss.get('lm_case')!=case:
@@ -106,7 +138,7 @@ def launch(a):
         history=ss.lm_history
         st.caption('Sonnet 5.5 · Last three exchanges shared. Changing image mode resets the chat.')
         with st.expander('Data shared with AI'):
-            st.json(data)
+            st.json(ai_data(data))
             st.caption('Claude may request mask area and coverage by quadrant.')
             if visual:
                 st.image([preview(x),preview(m,True)],caption=['Original','Mask'],width=280)
@@ -121,7 +153,7 @@ def launch(a):
                 st.warning('Session limit reached.')
                 return
             ss.lm_attempts=ss.get('lm_attempts',0)+1
-            content=[dict(type='text',text=json.dumps(data))]
+            content=[dict(type='text',text=json.dumps(ai_data(data)))]
             if visual:
                 for name,p in [('Original',preview(x)),('Mask',preview(m,True))]:
                     content.extend([dict(type='text',text=name),dict(type='image',source=dict(
@@ -131,6 +163,7 @@ def launch(a):
                 with st.spinner('Reviewing measurements…'):
                     answer,tool,tokens=ask(anthropic.Anthropic(api_key=api_key,max_retries=0,timeout=60),content,m,scale)
                 from datetime import datetime, timezone
+                answer=guard_width(answer)
                 history.append(dict(utc=datetime.now(timezone.utc).isoformat(),question=q,answer=answer,quadrants=tool,tokens=tokens))
             except (anthropic.APIError,ValueError) as e:
                 st.error(type(e).__name__+' · Request failed. Check model access and credits.')

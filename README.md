@@ -1,4 +1,28 @@
 # LaminaMorph Web
+
+## LaminaMorph 1.1
+
+[Open the app](https://laminamorph.streamlit.app/) or run locally with Python 3.11. Install requirements with `python -m pip install -r requirements.txt` and start with `python -m streamlit run app.py`.
+
+### Try the six workspaces
+
+- **AI Research Studio** accepts one or more grayscale images. Drop files and ask “Segment these images”. Supply the modality and native pixel size when prompted. Use “TEM, 5.51 nm/px” only for fields with that calibration. For mixed batches, reply separately, for example “#1: TEM 5.51 nm/px”. Ask “Show a histogram and P90 map” or “Compare quadrants”. Results are per field. Start a new conversation to change inputs.
+- **Morphometry** offers a synthetic demo, Predict and Extract from annotated. In Predict, select Validate prediction to compare with a separate binary reference or the same NeXus event2. Confirm image alignment and annotation completeness. Red marks false positives, blue marks false negatives and green marks agreement.
+- **Annotate** lets you brush, erase and fill closed contours. Prepare and download a new NeXus snapshot after every edit. The copy preserves the original metadata. Only use a clean event1 for prediction.
+- **2D viewer**, **Multi-scale registration** and **Serial sections · 3D** support overlay review, field alignment and propagation. Inspect proposed masks before measuring them.
+
+### Models and limitations
+
+The app retrieves the [v1.0.0 model bundles](https://github.com/Juaco2r/LaminaMorph/releases/tag/v1.0.0) on demand and checks them against the manifest. No training data are required for inference. E6 TEM used all nine annotated fields. E4 SEM adapts to one labeled section. Neither has independent performance estimates here. Earlier two-fold experiments achieved mean per-field Dice of 49.3% (E4) and 48.6% (E5). Review segmentation errors before interpreting measurements.
+
+Python estimates full mask width as twice the centerline distance to background at eligible points. Spatial samples are correlated. An apparent gap may be a segmentation error.
+
+### Optional AI
+
+Use authorized, de-identified files only. Streamlit processes uploads on its host. Local tools use English and Spanish keywords. Claude requires server-side ANTHROPIC_API_KEY and LAMINA_AI_ACCESS_CODE (at least nine characters). Keep both outside Git. With consent the app can share questions, measurements, recent exchanges and optional resized previews with Anthropic. Avoid identifiers. Treat interpretations as research suggestions. Run tests with `python -m unittest`.
+
+## Earlier project documentation
+
 MIC Hackathon 1.11 · research only. Synthetic demo, mask analysis and CPU prediction. Run commands at the repository root.
 ```
 python -m pip install -r requirements.txt
